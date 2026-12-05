@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>旧时光倒带 · 游戏设计介绍</title>
+<style>
+  :root{
+    --cream:#f3e7cf;
+    --paper:#fbf3e0;
+    --paper-deep:#f1e3c4;
+    --ink:#3a2a1a;
+    --ink-soft:#7a5e42;
+    --ink-faint:#a98c6a;
+    --orange:#d96a2b;
+    --orange-deep:#b04a1a;
+    --sage:#5c8a68;
+    --sky:#6d93b0;
+    --sun:#e8b53a;
+    --rose:#c47068;
+    --line:#cdb489;
+    --card:#fdf6e6;
+    --shadow:rgba(58,42,26,.25);
+  }
+
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:"ZCOOL XiaoWei","Microsoft YaHei",sans-serif;
+    background:var(--cream);
+    color:var(--ink);
+    line-height:1.85;
+    overflow-x:hidden;
+    cursor:none;
+  }
+  a,button{cursor:none}
+  img{image-rendering:pixelated;image-rendering:-moz-crisp-edges;image-rendering:crisp-edges;max-width:100%;display:block}
+
+  /* ===== 全屏复古滤镜层 ===== */
+  .film-grain{
+    position:fixed;inset:0;z-index:9999;pointer-events:none;opacity:.09;mix-blend-mode:multiply;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.6 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+    animation:grain .6s steps(3) infinite;
+  }
+  @keyframes grain{0%{transform:translate(0,0)}33%{transform:translate(-4px,3px)}66%{transform:translate(3px,-2px)}100%{transform:translate(0,0)}}
+  .vignette{position:fixed;inset:0;z-index:9998;pointer-events:none;
+    background:radial-gradient(ellipse at center, transparent 55%, rgba(58,30,10,.28) 100%);}
+  .scanline{position:fixed;inset:0;z-index:9997;pointer-events:none;opacity:.04;
+    background:repeating-linear-gradient(0deg, rgba(0,0,0,.6) 0, rgba(0,0,0,.6) 1px, transparent 1px, transparent 3px);}
+  .paper-tex{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='0.04' numOctaves='3'/><feColorMatrix values='0 0 0 0 0.4 0 0 0 0 0.3 0 0 0 0 0.15 0 0 0 0.25 0'/></filter><rect width='100%25' height='100%25' filter='url(%23p)'/></svg>");}
+
+  /* ===== 自定义光标：小像素倒带三角 ===== */
+  .cursor{
+    position:fixed;top:0;left:0;z-index:10000;pointer-events:none;
+    width:18px;height:18px;transform:translate(-50%,-50%);
+    transition:transform .08s ease-out;
+  }
+  .cursor::before{
+    content:"";position:absolute;inset:0;
+    background:var(--ink);clip-path:polygon(100% 0, 0 50%, 100% 100%, 70% 50%);
+  }
+  .cursor-dot{
+    position:fixed;top:0;left:0;z-index:10000;pointer-events:none;
+    width:6px;height:6px;background:var(--orange);border:1px solid var(--ink);
+    transform:translate(-50%,-50%);
+  }
+
+  /* ===== 顶部胶片进度条 ===== */
+  .film-bar{
+    position:fixed;top:0;left:0;right:0;height:26px;z-index:9996;
+    background:var(--ink);
+    display:flex;align-items:center;gap:6px;padding:0 8px;
+    overflow:hidden;
+  }
+  .film-bar::before,.film-bar::after{
+    content:"";position:absolute;top:0;bottom:0;width:26px;
+    background-image:radial-gradient(var(--cream) 3px, transparent 4px);
+    background-size:26px 26px;
+  }
+  .film-bar::before{left:0}.film-bar::after{right:0}
+  .film-track{flex:1;height:6px;background:var(--paper-deep);border:1px solid var(--ink-soft);position:relative;overflow:hidden}
+  .film-fill{height:100%;width:0;background:repeating-linear-gradient(90deg,var(--orange) 0 10px,var(--sun) 10px 20px);animation:reelSpin 1.2s linear infinite}
+  @keyframes reelSpin{from{background-position:0 0}to{background-position:20px 0}}
+
+  /* 像素描边工具类 */
+  .pixel-border{border:4px solid var(--ink);box-shadow:0 0 0 4px var(--paper),0 0 0 8px var(--ink),6px 6px 0 8px var(--shadow)}
+  .pixel-btn{
+    display:inline-block;padding:12px 28px;background:var(--orange);color:#fff;
+    border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);
+    font-family:"ZCOOL KuaiLe",sans-serif;font-size:18px;letter-spacing:2px;
+    cursor:none;text-decoration:none;transition:transform .15s, box-shadow .15s;
+  }
+  .pixel-btn:hover{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--ink)}
+  .pixel-btn.ghost{background:var(--paper);color:var(--ink)}
+
+  /* 导航 */
+  nav{
+    position:fixed;top:26px;left:0;right:0;z-index:100;
+    background:rgba(243,231,207,.94);backdrop-filter:blur(8px);
+    border-bottom:3px solid var(--ink);padding:0 24px;
+  }
+  .nav-inner{max-width:1200px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;height:58px}
+  .logo{font-family:"ZCOOL KuaiLe",sans-serif;font-size:21px;color:var(--orange-deep);display:flex;align-items:center;gap:10px}
+  .logo .reel{
+    width:22px;height:22px;border-radius:50%;border:3px solid var(--ink);background:var(--sun);
+    position:relative;animation:spin 4s linear infinite;
+  }
+  .logo .reel::before{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--ink);
+    background-image:conic-gradient(var(--sun) 0 25%, transparent 0 50%, var(--sun) 0 75%, transparent 0);}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .nav-links{display:flex;gap:20px;list-style:none}
+  .nav-links a{color:var(--ink-soft);text-decoration:none;font-size:14px;padding:6px 4px;border-bottom:2px solid transparent;transition:.2s}
+  .nav-links a:hover{color:var(--orange-deep);border-bottom-color:var(--orange)}
+  @media(max-width:860px){.nav-links{display:none}}
+
+  /* ===== HERO：老式放映机 ===== */
+  .hero{
+    position:relative;min-height:100vh;display:flex;align-items:center;justify-content:center;
+    text-align:center;
+    background:
+      radial-gradient(circle at 50% 40%, rgba(232,181,58,.25), transparent 55%),
+      radial-gradient(circle at 15% 80%, rgba(196,112,104,.18), transparent 45%),
+      var(--cream);
+    overflow:hidden;padding:110px 20px 40px;
+  }
+  .hero::before{
+    content:"";position:absolute;inset:0;
+    background-image:linear-gradient(rgba(58,42,26,.045) 1px, transparent 1px),linear-gradient(90deg, rgba(58,42,26,.045) 1px, transparent 1px);
+    background-size:34px 34px;pointer-events:none;
+  }
+  /* 放映机光柱 */
+  .projector{
+    position:absolute;top:-10%;left:50%;transform:translateX(-50%);
+    width:120%;height:70%;
+    background:radial-gradient(ellipse at 50% 0%, rgba(255,240,200,.5), transparent 60%);
+    pointer-events:none;animation:flicker 4s infinite;
+  }
+  @keyframes flicker{0%,100%{opacity:.9}45%{opacity:.7}47%{opacity:1}50%{opacity:.75}55%{opacity:.95}}
+  /* 漂浮旧物 */
+  .float-deco{position:absolute;image-rendering:pixelated;opacity:.6;animation:float 6s ease-in-out infinite;filter:sepia(.2)}
+  @keyframes float{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-20px) rotate(3deg)}}
+  .deco1{top:20%;left:7%;width:70px;animation-delay:0s}
+  .deco2{top:26%;right:9%;width:78px;animation-delay:1.2s}
+  .deco3{bottom:18%;left:11%;width:60px;animation-delay:.6s}
+  .deco4{bottom:24%;right:7%;width:84px;animation-delay:1.8s}
+  /* 飘落纸屑 */
+  .confetti{position:fixed;top:-20px;width:8px;height:8px;z-index:90;pointer-events:none;opacity:.7;animation:fall linear infinite}
+  @keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+
+  .hero-content{position:relative;z-index:3;max-width:860px}
+  .hero-tag{
+    display:inline-block;padding:6px 20px;background:var(--ink);color:var(--sun);
+    font-size:13px;letter-spacing:5px;margin-bottom:28px;border:3px solid var(--ink);
+    transform:rotate(-1.5deg);
+  }
+  .hero h1{
+    font-family:"ZCOOL KuaiLe",sans-serif;
+    font-size:clamp(52px,10vw,116px);color:var(--ink);letter-spacing:8px;line-height:1.05;
+    text-shadow:4px 4px 0 var(--sun), 8px 8px 0 rgba(217,106,43,.35);
+    margin-bottom:8px;animation:titleShake 6s ease-in-out infinite;
+  }
+  @keyframes titleShake{0%,100%{transform:translate(0,0) rotate(0)}25%{transform:translate(-2px,1px) rotate(-.3deg)}75%{transform:translate(2px,-1px) rotate(.3deg)}}
+  .hero h1 .accent{color:var(--orange-deep)}
+  .hero .sub{font-size:clamp(16px,2.2vw,22px);color:var(--ink-soft);margin:20px 0 36px;letter-spacing:2px}
+  .hero .handline{font-family:"Ma Shan Zheng",cursive;font-size:clamp(18px,2.4vw,26px);color:var(--rose);transform:rotate(-2deg);display:inline-block;margin-bottom:6px}
+  .hero-btns{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
+  .hero-scroll{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);font-size:12px;color:var(--ink-soft);letter-spacing:4px;animation:bob 2s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,8px)}}
+
+  /* ===== 通用 section ===== */
+  section{padding:90px 20px;position:relative}
+  .wrap{max-width:1180px;margin:0 auto;position:relative}
+  .sec-head{text-align:center;margin-bottom:54px;position:relative}
+  .sec-kicker{display:inline-block;font-size:12px;letter-spacing:6px;color:var(--orange-deep);margin-bottom:12px;padding:5px 16px;background:rgba(217,106,43,.12);border:2px solid var(--orange)}
+  .sec-title{font-family:"ZCOOL KuaiLe",sans-serif;font-size:clamp(32px,5.5vw,50px);color:var(--ink);letter-spacing:4px}
+  .sec-title::after{content:"";display:block;width:64px;height:5px;background:var(--sun);margin:16px auto 0;border:2px solid var(--ink);transform:rotate(-1deg)}
+  .sec-desc{max-width:680px;margin:18px auto 0;color:var(--ink-soft);font-size:16px}
+  /* 和纸胶带分割 */
+  .washi{display:block;width:120px;height:26px;margin:0 auto 6px;position:relative;
+    background:repeating-linear-gradient(45deg,var(--orange) 0 8px,var(--sun) 8px 16px);
+    opacity:.85;box-shadow:0 2px 4px rgba(0,0,0,.15)}
+  .washi::before,.washi::after{content:"";position:absolute;top:0;bottom:0;width:6px;background:rgba(0,0,0,.12)}
+  .washi::before{left:0}.washi::after{right:0}
+
+  /* 手写批注 */
+  .scribble{font-family:"Ma Shan Zheng",cursive;color:var(--rose);font-size:22px;position:absolute;transform:rotate(-8deg);pointer-events:none;z-index:2}
+  .scribble.rot2{transform:rotate(6deg)}
+
+  /* ===== 游戏简介 ===== */
+  #intro{background:var(--paper)}
+  .intro-grid{display:grid;grid-template-columns:1.15fr 1fr;gap:46px;align-items:center}
+  @media(max-width:860px){.intro-grid{grid-template-columns:1fr}}
+  .intro-text p{margin-bottom:16px;font-size:17px;color:var(--ink-soft)}
+  .intro-text p strong{color:var(--orange-deep)}
+  /* 拍立得相框 */
+  .polaroid{
+    background:#fff;border:3px solid var(--ink);padding:12px 12px 46px;
+    box-shadow:6px 6px 0 var(--orange), 0 10px 24px var(--shadow);
+    transform:rotate(2deg);transition:transform .4s;position:relative;
+  }
+  .polaroid:hover{transform:rotate(0) scale(1.02)}
+  .polaroid::before{
+    content:"";position:absolute;top:-10px;left:50%;transform:translateX(-50%) rotate(-3deg);
+    width:70px;height:22px;background:rgba(232,181,58,.85);border:1px solid var(--ink);
+    box-shadow:0 2px 3px rgba(0,0,0,.2);
+  }
+  .polaroid img{width:100%;height:360px;object-fit:cover;border:2px solid var(--ink);filter:sepia(.15)}
+  .polaroid .cap{font-family:"Ma Shan Zheng",cursive;text-align:center;color:var(--ink-soft);margin-top:10px;font-size:18px;transform:rotate(-1deg)}
+  .info-chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+  .chip{padding:6px 14px;background:var(--cream);border:2px solid var(--ink);font-size:14px;color:var(--ink)}
+  .chip b{color:var(--orange-deep)}
+
+  /* ===== 故事 ===== */
+  #story{background:var(--cream)}
+  .story-card{
+    background:var(--card);border:4px solid var(--ink);box-shadow:8px 8px 0 var(--sage);
+    padding:44px 40px;position:relative;
+  }
+  .story-card::before{
+    content:"“";position:absolute;top:-16px;left:18px;font-family:"ZCOOL KuaiLe",sans-serif;
+    font-size:96px;color:var(--sun);line-height:1;text-shadow:3px 3px 0 var(--ink);
+  }
+  .story-card p{font-size:18px;color:var(--ink-soft);margin-bottom:16px;text-indent:2em}
+  .story-card p:first-of-type{margin-top:18px}
+  .story-tags{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px;justify-content:center}
+  .story-tag{padding:8px 18px;background:var(--ink);color:var(--cream);font-size:14px;letter-spacing:2px;transform:rotate(-1deg)}
+  .story-tag:nth-child(even){transform:rotate(1.5deg);background:var(--orange-deep)}
+
+  /* ===== 角色：旧相册贴纸 ===== */
+  #characters{background:var(--paper)}
+  #sprites{background:#f0dfbe}
+  .sub-head{font-family:"ZCOOL KuaiLe",sans-serif;font-size:24px;color:var(--ink);text-align:center;margin:6px 0 26px;letter-spacing:3px}
+  .sub-head::after{content:"";display:block;width:42px;height:3px;background:var(--orange);margin:8px auto 0;border:1px solid var(--ink)}
+  .expr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:22px}
+  .expr{background:var(--card);border:3px solid var(--ink);box-shadow:5px 5px 0 var(--line);padding:14px 10px;text-align:center;transition:transform .2s}
+  .expr:hover{transform:translateY(-4px) rotate(-2deg);box-shadow:5px 5px 0 var(--orange)}
+  .expr img{width:100%;height:200px;object-fit:contain;background:repeating-linear-gradient(45deg,#eedcb8,#eedcb8 10px,#e6d2a6 10px,#e6d2a6 20px);border:2px solid var(--ink);padding:6px;margin-bottom:10px;filter:sepia(.1)}
+  .expr span{font-size:13px;color:var(--ink)}
+  .char-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:26px}
+  .char-card{
+    background:var(--card);border:4px solid var(--ink);box-shadow:6px 6px 0 var(--line);
+    padding:16px 14px 14px;text-align:center;transition:transform .25s, box-shadow .25s;
+    position:relative;
+  }
+  .char-card:nth-child(3n){transform:rotate(-1.2deg)}
+  .char-card:nth-child(3n+1){transform:rotate(1deg)}
+  .char-card:nth-child(3n+2){transform:rotate(-.5deg)}
+  .char-card:hover{transform:rotate(0) translate(-3px,-4px);box-shadow:9px 9px 0 var(--orange)}
+  .char-card::before{
+    content:"";position:absolute;top:-10px;left:50%;transform:translateX(-50%) rotate(-2deg);
+    width:56px;height:18px;background:rgba(109,147,176,.8);border:1px solid var(--ink);
+  }
+  .char-portrait{
+    width:100%;height:190px;object-fit:contain;
+    background:repeating-linear-gradient(45deg,#eedcb8,#eedcb8 10px,#e6d2a6 10px,#e6d2a6 20px);
+    border:3px solid var(--ink);margin-bottom:12px;padding:8px;filter:sepia(.12);
+  }
+  .char-name{font-family:"ZCOOL KuaiLe",sans-serif;font-size:20px;color:var(--ink)}
+  .char-role{font-size:12px;color:var(--orange-deep);margin-top:3px;letter-spacing:1px}
+
+  /* ===== 场景：拍立得墙 ===== */
+  #scenes{background:var(--cream)}
+  #maps{background:var(--paper)}
+  .scene-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:28px}
+  .scene-card{
+    background:#fff;border:3px solid var(--ink);padding:10px 10px 40px;
+    box-shadow:5px 5px 0 var(--sky), 0 8px 18px var(--shadow);position:relative;transition:transform .3s;
+  }
+  .scene-card:nth-child(odd){transform:rotate(-1.5deg)}
+  .scene-card:nth-child(even){transform:rotate(1.5deg)}
+  .scene-card:hover{transform:rotate(0) scale(1.04);z-index:3}
+  .scene-card::before{
+    content:"";position:absolute;top:-9px;left:50%;transform:translateX(-50%) rotate(-2deg);
+    width:60px;height:20px;background:rgba(232,181,58,.85);border:1px solid var(--ink);
+  }
+  .scene-card img{width:100%;height:180px;object-fit:cover;border:2px solid var(--ink);filter:sepia(.18) saturate(.9);transition:filter .3s}
+  .scene-card:hover img{filter:sepia(0) saturate(1.1)}
+  .scene-label{font-family:"Ma Shan Zheng",cursive;text-align:center;color:var(--ink);font-size:19px;margin-top:8px;transform:rotate(-1deg)}
+
+  /* ===== UI ===== */
+  #ui{background:var(--paper)}
+  .ui-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:24px}
+  .ui-card{background:var(--card);border:4px solid var(--ink);box-shadow:6px 6px 0 var(--sun);padding:14px;transition:transform .25s}
+  .ui-card:hover{transform:translateY(-5px)}
+  .ui-card img{width:100%;height:215px;object-fit:contain;background:#241d2e;border:3px solid var(--ink)}
+  .ui-card h4{font-family:"ZCOOL KuaiLe",sans-serif;font-size:18px;margin-top:12px;color:var(--ink)}
+  .ui-card p{font-size:13px;color:var(--ink-soft);margin-top:4px}
+
+  /* ===== 道具 ===== */
+  #items{background:var(--cream)}
+  .items-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:18px}
+  .item{
+    background:var(--card);border:3px solid var(--ink);box-shadow:4px 4px 0 var(--line);
+    padding:14px 8px;text-align:center;transition:transform .2s;position:relative;
+  }
+  .item:hover{transform:translateY(-5px) rotate(-3deg);box-shadow:4px 4px 0 var(--orange)}
+  .item img{width:74px;height:74px;object-fit:contain;margin:0 auto 8px;filter:sepia(.1)}
+  .item span{font-size:13px;color:var(--ink)}
+  .items-banner{margin-top:30px;background:#fff;border:4px solid var(--ink);box-shadow:6px 6px 0 var(--sage);padding:10px;transform:rotate(-.5deg)}
+  .items-banner img{width:100%;border:3px solid var(--ink);filter:sepia(.12)}
+
+  /* ===== 结局：明信片 ===== */
+  #endings{background:var(--paper)}
+  .end-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:26px}
+  .end-card{
+    background:var(--card);border:4px solid var(--ink);box-shadow:6px 6px 0 var(--orange-deep);
+    overflow:hidden;display:flex;flex-direction:column;transition:transform .3s;
+  }
+  .end-card:hover{transform:translateY(-6px) rotate(-.5deg)}
+  .end-card img{width:100%;height:195px;object-fit:cover;border-bottom:4px solid var(--ink);filter:sepia(.2) saturate(.85);transition:filter .3s}
+  .end-card:hover img{filter:sepia(0) saturate(1.05)}
+  .end-body{padding:18px}
+  .end-tag{display:inline-block;padding:3px 12px;font-size:11px;letter-spacing:2px;background:var(--ink);color:var(--sun);margin-bottom:10px}
+  .end-card h4{font-family:"ZCOOL KuaiLe",sans-serif;font-size:20px;color:var(--ink)}
+  .end-card p{font-size:13px;color:var(--ink-soft);margin-top:6px}
+
+  /* ===== 画廊 ===== */
+  #gallery{background:var(--cream)}
+  .gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:22px}
+  .gallery-item{
+    background:#fff;border:3px solid var(--ink);padding:10px 10px 38px;overflow:hidden;
+    box-shadow:5px 5px 0 var(--rose), 0 8px 18px var(--shadow);transition:transform .25s;cursor:none;position:relative;
+  }
+  .gallery-item:nth-child(odd){transform:rotate(-1.5deg)}
+  .gallery-item:nth-child(even){transform:rotate(1.5deg)}
+  .gallery-item:hover{transform:rotate(0) scale(1.05);z-index:3}
+  .gallery-item::before{content:"";position:absolute;top:-9px;left:50%;transform:translateX(-50%) rotate(-2deg);width:58px;height:19px;background:rgba(196,112,104,.85);border:1px solid var(--ink)}
+  .gallery-item img{width:100%;height:170px;object-fit:cover;border:2px solid var(--ink);filter:sepia(.2) saturate(.85);transition:filter .3s}
+  .gallery-item:hover img{filter:sepia(0) saturate(1.1)}
+
+  /* 灯箱 */
+  .lightbox{position:fixed;inset:0;background:rgba(30,20,10,.92);display:none;align-items:center;justify-content:center;z-index:200;padding:30px;cursor:none}
+  .lightbox.active{display:flex}
+  .lightbox img{max-width:92%;max-height:86vh;border:6px solid #fff;box-shadow:0 0 50px rgba(0,0,0,.7), 0 0 0 2px var(--ink);filter:sepia(.1)}
+  .lightbox .close{position:absolute;top:24px;right:30px;color:#fff;font-size:30px;font-family:"ZCOOL KuaiLe"}
+
+  /* footer */
+  footer{background:var(--ink);color:var(--cream);text-align:center;padding:44px 20px;letter-spacing:2px;position:relative;overflow:hidden}
+  footer::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg, transparent 0 6px, rgba(232,181,58,.04) 6px 7px);pointer-events:none}
+  footer .foot-logo{font-family:"ZCOOL KuaiLe",sans-serif;font-size:28px;color:var(--sun);margin-bottom:8px}
+  footer p{font-size:13px;opacity:.78;margin-top:6px}
+  .foot-hearts{color:var(--orange);margin:0 4px}
+
+  /* 渐入 */
+  .reveal{opacity:0;transform:translateY(30px);transition:opacity .7s, transform .7s}
+  .reveal.in{opacity:1;transform:translateY(0)}
+    /* ===== 成长属性（八维） ===== */
+  #growth{background:var(--cream)}
+  .attr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;margin-bottom:30px}
+  .attr-card{background:var(--card);border:4px solid var(--ink);box-shadow:5px 5px 0 var(--line);padding:18px;transition:transform .25s}
+  .attr-card:hover{transform:translateY(-4px)}
+  .attr-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+  .attr-name{font-family:"ZCOOL KuaiLe",sans-serif;font-size:18px;color:var(--ink)}
+  .attr-name small{font-size:11px;color:var(--ink-soft);letter-spacing:2px;margin-left:6px}
+  .attr-val{font-family:"ZCOOL KuaiLe",sans-serif;font-size:16px;color:var(--orange-deep)}
+  .attr-track{height:16px;background:var(--paper-deep);border:2px solid var(--ink);position:relative;overflow:hidden}
+  .attr-fill{height:100%;width:0;transition:width 1.2s ease-out}
+  .attr-desc{font-size:12px;color:var(--ink-soft);margin-top:8px;line-height:1.6}
+  .attr-grid .attr-card:nth-child(1) .attr-fill{background:#c47068}
+  .attr-grid .attr-card:nth-child(2) .attr-fill{background:#6d93b0}
+  .attr-grid .attr-card:nth-child(3) .attr-fill{background:#7a5e42}
+  .attr-grid .attr-card:nth-child(4) .attr-fill{background:#d96a2b}
+  .attr-grid .attr-card:nth-child(5) .attr-fill{background:#e8b53a}
+  .attr-grid .attr-card:nth-child(6) .attr-fill{background:#5c8a68}
+  .attr-grid .attr-card:nth-child(7) .attr-fill{background:#b04a1a}
+  .attr-grid .attr-card:nth-child(8) .attr-fill{background:#8a6db0}
+  .growth-note{margin-top:26px;text-align:center;font-family:"Ma Shan Zheng",cursive;color:var(--rose);font-size:20px;transform:rotate(-1deg)}
+</style>
+</head>
+<body>
+
+<!-- 复古滤镜层 -->
+<div class="paper-tex"></div>
+<div class="scanline"></div>
+<div class="vignette"></div>
+<div class="film-grain"></div>
+
+<!-- 自定义光标 -->
+<div class="cursor" id="cursor"></div>
+<div class="cursor-dot" id="cursorDot"></div>
+
+<!-- 顶部胶片进度条 -->
+<div class="film-bar"><div class="film-track"><div class="film-fill" id="filmFill"></div></div></div>
+
+<!-- 导航 -->
+<nav>
+  <div class="nav-inner">
+    <div class="logo"><span class="reel"></span>旧时光倒带</div>
+    <ul class="nav-links">
+      <li><a href="#intro">游戏简介</a></li>
+      <li><a href="#story">故事背景</a></li>
+      <li><a href="#growth">成长属性</a></li>
+      <li><a href="#characters">登场角色</a></li>
+      <li><a href="#sprites">主角 & 表情</a></li>
+      <li><a href="#scenes">游戏场景</a></li>
+      <li><a href="#maps">探索地图</a></li>
+      <li><a href="#ui">界面设计</a></li>
+      <li><a href="#items">怀旧道具</a></li>
+      <li><a href="#endings">多重结局</a></li>
+      <li><a href="#gallery">画廊</a></li>
+    </ul>
+  </div>
+</nav>
+
+<!-- HERO -->
+<header class="hero">
+  <div class="projector"></div>
+  <img class="float-deco deco1" src="像素道具-纸飞机.png" alt="">
+  <img class="float-deco deco2" src="像素道具-毽子.png" alt="">
+  <img class="float-deco deco3" src="像素道具-冰棍.png" alt="">
+  <img class="float-deco deco4" src="像素道具-红领巾.png" alt="">
+
+  <div class="hero-content">
+    <span class="hero-tag">90 年代 · 怀旧校园 · 像素冒险</span>
+    <h1>旧时光<span class="accent">倒带</span></h1>
+    <div class="handline">— 按下播放，回到那年夏天 —</div>
+    <p class="sub">如果能回到小学三年级，你想弥补哪一个遗憾？</p>
+    <div class="hero-btns">
+      <a href="#intro" class="pixel-btn">开始倒带 ▶</a>
+      <a href="#gallery" class="pixel-btn ghost">浏览画廊</a>
+    </div>
+  </div>
+  <div class="hero-scroll">↓ 往下翻，旧时光在等你 ↓</div>
+</header>
+
+<!-- 游戏简介 -->
+<section id="intro">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="washi"></span>
+      <span class="sec-kicker">GAME INTRO</span>
+      <h2 class="sec-title">游戏简介</h2>
+      <span class="scribble" style="top:8px;right:6%">翻翻看~</span>
+    </div>
+    <div class="intro-grid">
+      <div class="intro-text reveal">
+        <p>《旧时光倒带》是一款以 <strong>90 年代校园生活</strong> 为背景的像素风治愈系冒险游戏。玩家扮演成年后心怀遗憾的主角<strong>陈阳</strong>，在一个寻常午后意外倒带时光，重回小学三年级的那个夏天。</p>
+        <p>重新走过老街、教室、操场与小卖部，面对当年的玩伴、老师和那个没敢靠近的女孩。每一次对话、每一个选择，都将收集或错过「遗憾碎片」，最终走向不同的童年结局。</p>
+        <p>这是一封写给<strong>所有长大了的小朋友</strong>的情书——慢一点，再慢一点，把没说出口的话，好好说一遍。</p>
+        <div class="info-chips">
+          <span class="chip">类型 <b>像素 RPG / 治愈</b></span>
+          <span class="chip">视角 <b>俯视 2D</b></span>
+          <span class="chip">题材 <b>怀旧校园</b></span>
+          <span class="chip">结局 <b>3 种以上</b></span>
+        </div>
+      </div>
+      <div class="polaroid reveal">
+        <img src="像素场景-游戏标题界面背景.png" alt="游戏标题界面">
+        <div class="cap">· 一切，从这盘磁带开始 ·</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 故事背景 -->
+<section id="story">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="washi"></span>
+      <span class="sec-kicker">STORY</span>
+      <h2 class="sec-title">故事背景</h2>
+      <p class="sec-desc">一盘旧磁带，把他送回了二十年前</p>
+      <span class="scribble rot2" style="top:0;left:5%">那段日子…</span>
+    </div>
+    <div class="story-card reveal">
+      <p>三十岁的陈阳在整理旧物时，翻出了一盘刻着小学班级号的旧磁带。按下播放键的瞬间，熟悉的眼保健操音乐响起，眼前的世界开始倒转——</p>
+      <p>再次睁眼，他趴在三年级的课桌上，午后的阳光斜斜洒进教室，粉笔灰在光柱里飞舞。讲台上的数学老师正敲着黑板，后座的周淘淘偷偷扯他的红领巾，而那个坐在窗边、扎着马尾的女孩许朵朵，正转过头冲他笑了一下。</p>
+      <p>这一次，他决定不再躲闪。重新认识每一个人，认真做好每一件小事，把那些在记忆里发皱的遗憾，一张一张熨平。</p>
+      <p>只是他不知道——倒带的时光，也有着属于自己的规则。</p>
+      <div class="story-tags">
+        <span class="story-tag">时光倒流</span>
+        <span class="story-tag">遗憾弥补</span>
+        <span class="story-tag">童年友情</span>
+        <span class="story-tag">治愈成长</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 成长属性 -->
+<section id="growth">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="washi"></span>
+      <span class="sec-kicker">ATTRIBUTES</span>
+      <h2 class="sec-title">成长属性</h2>
+      <p class="sec-desc">成绩 · 自信 · 压力 · 友情 · 才艺 · 体能 · 同理心 · 自由 —— 八个维度，养出属于你的童年模样</p>
+      <span class="scribble rot2" style="top:4px;left:6%">慢慢长大~</span>
+    </div>
+    <div class="attr-grid">
+      <div class="attr-card reveal"><div class="attr-top"><div class="attr-name">成绩 <small>GRADE</small></div><div class="attr-val">82</div></div><div class="attr-track"><div class="attr-fill" data-val="82"></div></div><div class="attr-desc">课堂表现与考试分数，是大人心智留给你的小小优势。</div></div>
+      <div class="attr-card reveal"><div class="attr-top"><div class="attr-name">自信 <small>CONFIDENCE</small></div><div class="attr-val">60</div></div><div class="attr-track"><div class="attr-fill" data-val="60"></div></div><div class="attr-desc">举手发言、站上讲台的勇气，是童年里最难攒的底气。</div></div>
+      <div class="attr-card reveal"><div class="attr-top"><div class="attr-name">压力 <small>STRESS</small></div><div class="attr-val">35</div></div><div class="attr-track"><div class="attr-fill" data-val="35"></div></div><div class="attr-desc">来自家长、老师与考试的紧绷感，太高会让人喘不过气。</div></div>
+      <div class="attr-card reveal"><div class="attr-top"><div class="attr-name">友情 <small>FRIENDSHIP</small></div><div class="attr-val">70</div></div><div class="attr-track"><div class="attr-fill" data-val="70"></div></div><div class="attr-desc">和同学一起放学、分享零食的那些日子，是最暖的底色。</div></div>
+      <div class="attr-card reveal"><div class="attr-top"><div class="attr-name">才艺 <small>TALENT</small></div><div class="attr-val">48</div></div><div class="attr-track"><div class="attr-fill" data-val="48"></div></div><div class="attr-desc">画画、唱歌、乐器……联欢会上，每个人都想露一手。</div></div>
+      <div class="attr-card reveal"><div class="attr-top"><div class="attr-name">体能 <small>PHYSICAL</small></div><div class="attr-val">55</div></div><div class="attr-track"><div class="attr-fill" data-val="55"></div></div><div class="attr-desc">操场长跑、跳皮筋、踢毽子——汗水换来的不只是分数。</div></div>
+      <div class="attr-card reveal"><div class="attr-top"><div class="attr-name">同理心 <small>EMPATHY</small></div><div class="attr-val">66</div></div><div class="attr-track"><div class="attr-fill" data-val="66"></div></div><div class="attr-desc">能不能看见别人没说出口的难过，决定了你会温暖谁。</div></div>
+      <div class="attr-card reveal"><div class="attr-top"><div class="attr-name">自由 <small>FREEDOM</small></div><div class="attr-val">45</div></div><div class="attr-track"><div class="attr-fill" data-val="45"></div></div><div class="attr-desc">放学后能自由支配的时光，是童年最珍贵的宝藏。</div></div>
+    </div>
+    <p class="growth-note reveal">属性会影响同学们对你的态度、专属支线事件的解锁，以及最终走向哪一个童年结局 ✿</p>
+  </div>
+</section>
+
+<!-- 登场角色 -->
+<section id="characters">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="washi"></span>
+      <span class="sec-kicker">CHARACTERS</span>
+      <h2 class="sec-title">登场角色</h2>
+      <p class="sec-desc">那些年陪你一起长大的人，一个都不少</p>
+    </div>
+    <div class="char-grid">
+      <div class="char-card reveal"><img class="char-portrait" src="怀旧校园主角像素风三视图.png" alt="陈阳"><div class="char-name">陈阳</div><div class="char-role">主角 · 重回童年的大人</div></div>
+      <div class="char-card reveal"><img class="char-portrait" src="像素配角-女班长.png" alt="许朵朵"><div class="char-name">许朵朵</div><div class="char-role">窗边的女孩 · 班长</div></div>
+      <div class="char-card reveal"><img class="char-portrait" src="像素配角-文艺委员女生v2双麻花辫.png" alt="林晓月"><div class="char-name">林晓月</div><div class="char-role">文艺委员 · 双麻花辫</div></div>
+      <div class="char-card reveal"><img class="char-portrait" src="像素配角-调皮男玩伴v3锅盖头.png" alt="周淘淘"><div class="char-name">周淘淘</div><div class="char-role">调皮玩伴 · 锅盖头</div></div>
+      <div class="char-card reveal"><img class="char-portrait" src="像素配角-体育委员男生v2短寸头.png" alt="周磊"><div class="char-name">周磊</div><div class="char-role">体育委员 · 短寸头</div></div>
+      <div class="char-card reveal"><img class="char-portrait" src="像素配角-内向画画女生.png" alt="吴青青"><div class="char-name">吴青青</div><div class="char-role">内向女生 · 爱画画</div></div>
+      <div class="char-card reveal"><img class="char-portrait" src="像素角色-班主任女老师.png" alt="班主任"><div class="char-name">班主任</div><div class="char-role">温柔而严格的女老师</div></div>
+      <div class="char-card reveal"><img class="char-portrait" src="像素角色-数学男老师.png" alt="数学老师"><div class="char-name">数学老师</div><div class="char-role">总爱拖堂的男老师</div></div>
+      <div class="char-card reveal"><img class="char-portrait" src="像素角色-体育男老师.png" alt="体育老师"><div class="char-name">体育老师</div><div class="char-role">口头禅「这节课我占了」</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 主角 & 表情 -->
+<section id="sprites">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="washi"></span>
+      <span class="sec-kicker">SPRITES &amp; EXPRESSIONS</span>
+      <h2 class="sec-title">主角 &amp; 表情</h2>
+      <p class="sec-desc">四方向行走的像素小人，和每一帧会呼吸的小表情</p>
+      <span class="scribble" style="top:6px;right:7%">动起来啦~</span>
+    </div>
+
+    <h3 class="sub-head reveal">主角精灵</h3>
+    <div class="ui-grid">
+      <div class="ui-card reveal"><img src="主角精灵图-四方向行走v3朝左修正.png" alt="四方向行走"><h4>四方向行走</h4><p>上、下、左、右四向行走帧，踩遍校园每一块地砖。</p></div>
+      <div class="ui-card reveal"><img src="主角精灵图-对话表情差分.png" alt="对话表情差分"><h4>对话表情差分</h4><p>喜、怒、羞、愣……对话时情绪会实时写在脸上。</p></div>
+      <div class="ui-card reveal"><img src="怀旧校园主角像素风三视图.png" alt="主角三视图"><h4>主角三视图</h4><p>正面、侧面、背面设定参考，统一像素造型规范。</p></div>
+    </div>
+
+    <h3 class="sub-head reveal" style="margin-top:46px">全员表情差分</h3>
+    <div class="expr-grid">
+      <div class="expr reveal"><img src="表情精灵-许朵朵.png" alt="许朵朵"><span>许朵朵</span></div>
+      <div class="expr reveal"><img src="表情精灵-周淘淘.png" alt="周淘淘"><span>周淘淘</span></div>
+      <div class="expr reveal"><img src="表情精灵-周磊.png" alt="周磊"><span>周磊</span></div>
+      <div class="expr reveal"><img src="表情精灵-林晓月.png" alt="林晓月"><span>林晓月</span></div>
+      <div class="expr reveal"><img src="表情精灵-吴青青.png" alt="吴青青"><span>吴青青</span></div>
+      <div class="expr reveal"><img src="表情精灵-班主任女老师.png" alt="班主任"><span>班主任</span></div>
+      <div class="expr reveal"><img src="表情精灵-数学男老师.png" alt="数学老师"><span>数学老师</span></div>
+      <div class="expr reveal"><img src="表情精灵-体育男老师.png" alt="体育老师"><span>体育老师</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 游戏场景 -->
+<section id="scenes">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="washi"></span>
+      <span class="sec-kicker">SCENES</span>
+      <h2 class="sec-title">游戏场景</h2>
+      <p class="sec-desc">每一张拍立得里，都藏着回不去的旧时光</p>
+      <span class="scribble" style="top:6px;right:8%">拍了好多~</span>
+    </div>
+    <div class="scene-grid">
+      <div class="scene-card reveal"><img src="像素场景-游戏世界大地图.png" alt="世界大地图"><div class="scene-label">游戏世界大地图</div></div>
+      <div class="scene-card reveal"><img src="像素场景-学校校门.png" alt="学校校门"><div class="scene-label">学校校门</div></div>
+      <div class="scene-card reveal"><img src="像素场景-教学楼外观.png" alt="教学楼"><div class="scene-label">教学楼外观</div></div>
+      <div class="scene-card reveal"><img src="像素场景-走廊与教室内部.png" alt="走廊与教室"><div class="scene-label">走廊与教室</div></div>
+      <div class="scene-card reveal"><img src="像素场景-教室正面讲台视角.png" alt="教室讲台"><div class="scene-label">教室 · 讲台视角</div></div>
+      <div class="scene-card reveal"><img src="像素场景-学校操场.png" alt="学校操场"><div class="scene-label">学校操场</div></div>
+      <div class="scene-card reveal"><img src="像素场景-教学楼天台.png" alt="教学楼天台"><div class="scene-label">教学楼天台</div></div>
+      <div class="scene-card reveal"><img src="像素场景-音乐教室.png" alt="音乐教室"><div class="scene-label">音乐教室</div></div>
+      <div class="scene-card reveal"><img src="像素场景-教师办公室.png" alt="教师办公室"><div class="scene-label">教师办公室</div></div>
+      <div class="scene-card reveal"><img src="像素场景-校园小卖部.png" alt="校园小卖部"><div class="scene-label">校园小卖部</div></div>
+      <div class="scene-card reveal"><img src="像素场景-校门口老街.png" alt="校门口老街"><div class="scene-label">校门口老街</div></div>
+      <div class="scene-card reveal"><img src="像素场景-90年代老小区.png" alt="90年代老小区"><div class="scene-label">90 年代老小区</div></div>
+      <div class="scene-card reveal"><img src="像素场景-主角家室内.png" alt="主角家室内"><div class="scene-label">主角家 · 室内</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 探索地图 -->
+<section id="maps">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="washi"></span>
+      <span class="sec-kicker">WORLD MAPS</span>
+      <h2 class="sec-title">探索地图</h2>
+      <p class="sec-desc">俯视可走区域 · 踩着地砖，把童年的每一寸都走一遍</p>
+      <span class="scribble rot2" style="top:2px;left:7%">想去哪儿~</span>
+    </div>
+    <div class="scene-grid">
+      <div class="scene-card reveal"><img src="俯视地图-90年代老小区可走.png" alt="90年代老小区"><div class="scene-label">90 年代老小区</div></div>
+      <div class="scene-card reveal"><img src="俯视地图-主角家室内可走.png" alt="主角家室内"><div class="scene-label">主角家 · 室内</div></div>
+      <div class="scene-card reveal"><img src="俯视地图-学校操场可走.png" alt="学校操场"><div class="scene-label">学校操场</div></div>
+      <div class="scene-card reveal"><img src="俯视地图-教学楼四房间规整版.png" alt="教学楼四房间"><div class="scene-label">教学楼 · 四房间</div></div>
+      <div class="scene-card reveal"><img src="俯视地图-校门口老街小卖部可走.png" alt="校门口老街小卖部"><div class="scene-label">校门口老街 & 小卖部</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 界面设计 -->
+<section id="ui">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="washi"></span>
+      <span class="sec-kicker">UI DESIGN</span>
+      <h2 class="sec-title">界面设计</h2>
+      <p class="sec-desc">治愈怀旧风 UI · 每一个像素都为温度服务</p>
+    </div>
+    <div class="ui-grid">
+      <div class="ui-card reveal"><img src="像素UI-开始界面五菜单完整版.png" alt="开始界面"><h4>开始界面</h4><p>五菜单主入口，温暖的标题画面开启旅程。</p></div>
+      <div class="ui-card reveal"><img src="像素UI-对话界面精修版·数学课举手.png" alt="对话界面"><h4>对话界面</h4><p>带表情差分的对话框，让每句对白都有情绪。</p></div>
+      <div class="ui-card reveal"><img src="像素UI-选择分支对话框.png" alt="选择分支"><h4>选择分支对话</h4><p>关键抉择决定遗憾碎片的收集与结局走向。</p></div>
+      <div class="ui-card reveal"><img src="像素UI-属性面板.png" alt="属性面板"><h4>属性面板</h4><p>记录主角的成长数值与当前状态。</p></div>
+      <div class="ui-card reveal"><img src="像素UI-遗憾收集册面板fragment_book.png" alt="遗憾收集册"><h4>遗憾收集册</h4><p>核心系统：收藏每一段被弥补或错过的回忆。</p></div>
+      <div class="ui-card reveal"><img src="像素UI-存档弹窗.png" alt="存档弹窗"><h4>存档弹窗</h4><p>像素风存档界面，随时定格你的童年进度。</p></div>
+      <div class="ui-card reveal"><img src="像素UI-通用按钮.png" alt="通用按钮"><h4>通用按钮</h4><p>统一的交互按钮组件，保持视觉一致性。</p></div>
+      <div class="ui-card reveal"><img src="像素UI-常用控件.png" alt="常用控件"><h4>常用控件</h4><p>进度条、标签、图标等基础 UI 元素集。</p></div>
+      <div class="ui-card reveal"><img src="像素UI-面板边框样例.png" alt="面板边框"><h4>面板边框样例</h4><p>复古花边边框，为所有面板套上怀旧滤镜。</p></div>
+      <div class="ui-card reveal"><img src="像素UI-治愈怀旧界面组件总览.png" alt="组件总览"><h4>界面组件总览</h4><p>治愈怀旧风 UI 组件的完整一览。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 怀旧道具 -->
+<section id="items">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="washi"></span>
+      <span class="sec-kicker">ITEMS</span>
+      <h2 class="sec-title">怀旧道具</h2>
+      <p class="sec-desc">一看到就会笑的小东西，是属于我们的共同记忆</p>
+      <span class="scribble rot2" style="top:4px;left:6%">小卖部开张！</span>
+    </div>
+    <div class="items-row">
+      <div class="item reveal"><img src="像素道具-冰棍.png" alt=""><span>冰棍</span></div>
+      <div class="item reveal"><img src="像素道具-橘子汽水.png" alt=""><span>橘子汽水</span></div>
+      <div class="item reveal"><img src="像素道具-干脆面.png" alt=""><span>干脆面</span></div>
+      <div class="item reveal"><img src="像素道具-麦丽素.png" alt=""><span>麦丽素</span></div>
+      <div class="item reveal"><img src="像素道具-果丹皮.png" alt=""><span>果丹皮</span></div>
+      <div class="item reveal"><img src="像素道具-搪瓷缸.png" alt=""><span>搪瓷缸</span></div>
+      <div class="item reveal"><img src="像素道具-红领巾.png" alt=""><span>红领巾</span></div>
+      <div class="item reveal"><img src="像素道具-旧书包.png" alt=""><span>旧书包</span></div>
+      <div class="item reveal"><img src="像素道具-铁皮铅笔盒.png" alt=""><span>铁皮铅笔盒</span></div>
+      <div class="item reveal"><img src="像素道具-铅笔.png" alt=""><span>铅笔</span></div>
+      <div class="item reveal"><img src="像素道具-橡皮.png" alt=""><span>橡皮</span></div>
+      <div class="item reveal"><img src="像素道具-语文课本.png" alt=""><span>语文课本</span></div>
+      <div class="item reveal"><img src="像素道具-数学课本.png" alt=""><span>数学课本</span></div>
+      <div class="item reveal"><img src="像素道具-粉笔盒.png" alt=""><span>粉笔盒</span></div>
+      <div class="item reveal"><img src="像素道具-黑板擦.png" alt=""><span>黑板擦</span></div>
+      <div class="item reveal"><img src="像素道具-毽子.png" alt=""><span>毽子</span></div>
+      <div class="item reveal"><img src="像素道具-纸飞机.png" alt=""><span>纸飞机</span></div>
+      <div class="item reveal"><img src="像素道具-双铃闹钟.png" alt=""><span>双铃闹钟</span></div>
+    </div>
+    <div class="items-banner reveal"><img src="像素道具-校园童年图标合集.png" alt="校园童年图标合集"></div>
+  </div>
+</section>
+
+<!-- 多重结局 -->
+<section id="endings">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="washi"></span>
+      <span class="sec-kicker">ENDINGS</span>
+      <h2 class="sec-title">多重结局</h2>
+      <p class="sec-desc">不同的选择，拼出不一样的童年尾声</p>
+    </div>
+    <div class="end-grid">
+      <div class="end-card reveal">
+        <img src="结局CG-弥补圆满·操场夕阳告别.png" alt="弥补圆满">
+        <div class="end-body"><span class="end-tag">TRUE END</span><h4>弥补圆满</h4><p>收集了足够的遗憾碎片，在操场夕阳下与朋友们好好告别。这一次，没有说不出口的再见。</p></div>
+      </div>
+      <div class="end-card reveal">
+        <img src="结局CG-普通童年·独自走出校门.png" alt="普通童年">
+        <div class="end-body"><span class="end-tag">NORMAL END</span><h4>普通童年</h4><p>没有轰轰烈烈，只是像大多数人那样，平静地独自走出校门。也许，平凡本身就是一种答案。</p></div>
+      </div>
+      <div class="end-card reveal">
+        <img src="结局CG-留有遗憾·傍晚空教室.png" alt="留有遗憾">
+        <div class="end-body"><span class="end-tag">BAD END</span><h4>留有遗憾</h4><p>还是错过了那些重要的时刻。傍晚的空教室里，夕阳把课桌椅拉得很长——有些遗憾，注定要带走。</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 画廊 -->
+<section id="gallery">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="washi"></span>
+      <span class="sec-kicker">GALLERY</span>
+      <h2 class="sec-title">剧情画廊</h2>
+      <p class="sec-desc">点击查看大图 · 那些被定格的瞬间</p>
+    </div>
+    <div class="gallery-grid">
+      <div class="gallery-item reveal"><img src="剧情CG-重回小学·教室恍然.png" alt="重回小学"></div>
+      <div class="gallery-item reveal"><img src="剧情CG-教室·陈阳犹豫靠近朵朵.png" alt="犹豫靠近"></div>
+      <div class="gallery-item reveal"><img src="剧情CG-小卖部柜台选零食.png" alt="小卖部选零食"></div>
+      <div class="gallery-item reveal"><img src="剧情CG-操场长跑冲终点.png" alt="操场长跑"></div>
+      <div class="gallery-item reveal"><img src="剧情CG-元旦联欢会讲台朗诵.png" alt="元旦联欢"></div>
+      <div class="gallery-item reveal"><img src="剧情CG-黄昏放学路三人同行.png" alt="黄昏放学路"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 灯箱 -->
+<div class="lightbox" id="lightbox"><span class="close">×</span><img id="lightbox-img" src="" alt=""></div>
+
+<footer>
+  <div class="foot-logo">旧时光倒带</div>
+  <p>如果能回到那年夏天，你最想做的一件事是什么？<span class="foot-hearts">♥</span></p>
+  <p>© 2026 旧时光倒带 · 像素治愈系校园冒险</p>
+</footer>
+
+<script>
+  /* 自定义光标 */
+  const cur = document.getElementById('cursor');
+  const dot = document.getElementById('cursorDot');
+  let mx=window.innerWidth/2, my=window.innerHeight/2, cx=mx, cy=my;
+  window.addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY;dot.style.left=mx+'px';dot.style.top=my+'px';});
+  (function loop(){cx+=(mx-cx)*.18;cy+=(my-cy)*.18;cur.style.left=cx+'px';cur.style.top=cy+'px';requestAnimationFrame(loop);})();
+  document.querySelectorAll('a,button,.char-card,.scene-card,.gallery-item,.item,.ui-card,.end-card,.polaroid,.expr').forEach(el=>{
+    el.addEventListener('mouseenter',()=>{cur.style.transform='translate(-50%,-50%) scale(1.6)'});
+    el.addEventListener('mouseleave',()=>{cur.style.transform='translate(-50%,-50%) scale(1)'});
+  });
+
+  /* 胶片进度条 */
+  const fill = document.getElementById('filmFill');
+  window.addEventListener('scroll',()=>{
+    const h = document.documentElement;
+    const p = (h.scrollTop) / (h.scrollHeight - h.clientHeight);
+    fill.style.width = (p*100)+'%';
+  });
+
+  /* 滚动渐入 */
+  const io = new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.12});
+  document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+
+  /* 灯箱 */
+  const lb=document.getElementById('lightbox'), lbImg=document.getElementById('lightbox-img');
+  document.querySelectorAll('.gallery-item img, .scene-card img').forEach(img=>{
+    img.addEventListener('click',()=>{lbImg.src=img.src;lb.classList.add('active')});
+  });
+  lb.addEventListener('click',()=>lb.classList.remove('active'));
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')lb.classList.remove('active')});
+
+  /* 飘落纸屑：旧照片碎片 */
+  const colors=['#e8b53a','#d96a2b','#c47068','#5c8a68','#6d93b0'];
+  function spawnConfetti(){
+    const c=document.createElement('div');
+    c.className='confetti';
+    c.style.left=Math.random()*100+'vw';
+    c.style.background=colors[Math.floor(Math.random()*colors.length)];
+    c.style.animationDuration=(6+Math.random()*6)+'s';
+    c.style.width=c.style.height=(5+Math.random()*6)+'px';
+    c.style.opacity=.4+Math.random()*.4;
+    if(Math.random()<.5) c.style.borderRadius='50%';
+    document.body.appendChild(c);
+    setTimeout(()=>c.remove(),13000);
+  }
+  setInterval(spawnConfetti, 650);
+  for(let i=0;i<10;i++) setTimeout(spawnConfetti, i*200);
+  /* 属性条动画 */
+  const attrIO = new IntersectionObserver(es=>{
+    es.forEach(e=>{
+      if(e.isIntersecting){
+        e.target.style.width = e.target.getAttribute('data-val') + '%';
+        attrIO.unobserve(e.target);
+      }
+    });
+  },{threshold:.4});
+  document.querySelectorAll('.attr-fill').forEach(el=>attrIO.observe(el));
+</script>
+</body>
+</html>
